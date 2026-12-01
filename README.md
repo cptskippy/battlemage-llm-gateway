@@ -49,7 +49,7 @@ flowchart LR
 ```
 One or more swap groups can be defined in llama-swap and each group can host one or more models.  Models within the same group swap in and out of VRAM on demand. Models in different groups can run simultaneously (controlled by the `exclusive` setting in `llama-swap.yaml`). First request to a cold model triggers a load (~20–30 s for a 27B model); subsequent requests stay warm. Loaded models go idle and unload if no traffic after the timeout period specified in the service setup script.
 
-GGUFs live under `$MODELS_DIR` (default: `~/.lmstudio/models/`) so LM Studio sees them too — both stacks coexist. Use LM Studio or any other tool to download models, then run scripts 03 and 04 to register them.
+GGUFs live under `$MODELS_DIR` (default: `~/models/`; override with the `MODELS_DIR` environment variable). Download models with LM Studio (point its *My Models* directory at `~/models`), `hf download <repo> --local-dir ~/models/<publisher>/<model>`, or any other tool, then run scripts 03 and 04 to register them. Keep models in a directory you manage yourself — not in a tool-managed cache like `~/.cache/huggingface` — since per-model `.params` files are stored next to each GGUF.
 
 ## Quick Start
 
@@ -77,7 +77,7 @@ Total time: ~30–60 minutes (llama.cpp SYCL build is the longest step).
 |---|---|
 | `01-install-firmware.sh` | Clones `linux-firmware`, installs `bmg_guc_70.bin` and `bmg_huc.bin`, loads the `xe` driver, adds user to `render`/`video` groups |
 | `02-build-compute-stack.sh` | Installs Intel compute-runtime + IGC from GitHub releases, Level Zero loader (auto-detects latest version, upgrades if outdated), oneAPI (compiler/MKL/TBB), system build dependencies, clones and builds `llama.cpp` with SYCL backend, and persists oneAPI in `~/.bashrc`. Skips redundant steps when environment is already active. |
-| `03-discover-models.sh` | Scans `$MODELS_DIR` (default: `~/.lmstudio/models/`) for all `.gguf` files and generates per-model `llama.cpp.params` files from a shared defaults template. Models with a corresponding `.ignore` file (e.g., `model.gguf.ignore`) are skipped. Vision projector (mmproj) files are also skipped automatically. |
+| `03-discover-models.sh` | Scans `$MODELS_DIR` (default: `~/models/`) for all `.gguf` files and generates per-model `llama.cpp.params` files from a shared defaults template. Models with a corresponding `.ignore` file (e.g., `model.gguf.ignore`) are skipped. Vision projector (mmproj) files are also skipped automatically. |
 | `04-setup-service.sh` | Downloads `llama-swap` binary, installs `llm-swap` CLI helper, reads generated params files to build `llama-swap.yaml`, creates systemd user service, configures and installs (if missing) `opencode` and `pi`, enables linger, starts the service. Supports `DEFAULT_MODEL_ALIAS` to pick a specific default model. Skips models flagged with `.ignore` files and vision projector (mmproj) files. Verifies Level Zero GPU detection via `sycl-ls`. |
 | `bench-api.sh` | End-to-end API benchmark comparing direct llama-server vs llama-swap proxy. Measures TTFT, token throughput, and total time for streaming completions. |
 | `check-updates.sh` | Checks all installed components (linux-firmware, compute-runtime, IGC, Level Zero loader, llama.cpp, llama-swap, opencode, pi) against their latest available releases and reports which ones can be updated. |
@@ -144,7 +144,7 @@ curl http://127.0.0.1:8080/v1/chat/completions \
 
 ## Adding Another Model
 
-1. Drop the GGUF under `$MODELS_DIR` (default: `~/.lmstudio/models/`) (e.g., via LM Studio).
+1. Drop the GGUF under `$MODELS_DIR` (default: `~/models/`) — via LM Studio, `hf download <repo> --local-dir ~/models/<publisher>/<model>`, or any other download method.
 2. Re-run:
     ```bash
     bash 03-discover-models.sh
@@ -168,7 +168,7 @@ To exclude a model from the service without deleting it, create an empty `.ignor
 | systemd unit | `~/.config/systemd/user/llama-swap.service` |
 | opencode config | `~/.config/opencode/opencode.json` |
 | pi config | `~/.pi/agent/models.json` |
-| GGUFs (`MODELS_DIR`) | `~/.lmstudio/models/` (default) |
+| GGUFs (`MODELS_DIR`) | `~/models/` (default, override with `MODELS_DIR` env var) |
 | Intel oneAPI | `/opt/intel/oneapi/` |
 
 ## Benchmarks

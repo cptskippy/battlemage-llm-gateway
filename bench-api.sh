@@ -11,7 +11,7 @@
 set -euo pipefail
 
 LLAMA_SWAP_CONFIG="$HOME/.config/llama-swap/llama-swap.yaml"
-MODELS_DIR="$HOME/.lmstudio/models"
+MODELS_DIR="${MODELS_DIR:-$HOME/models}"
 
 SWAP_URL="http://127.0.0.1:8080/v1/chat/completions"
 

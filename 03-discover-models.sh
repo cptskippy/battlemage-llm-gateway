@@ -22,8 +22,8 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 # Root directory that contains model folders (each folder holds one or more
-# .gguf files).  Matches the LM Studio default layout.
-MODELS_DIR="$HOME/.lmstudio/models"
+# .gguf files).  Override with the MODELS_DIR environment variable.
+MODELS_DIR="${MODELS_DIR:-$HOME/models}"
 
 # Path to the defaults template.  Each non-empty, non-comment line becomes a
 # parameter in the generated llama.cpp.params file.
@@ -48,7 +48,7 @@ die()  { echo "ERROR: $*" >&2; exit 1; }
 log "Checking prerequisites..."
 
 [[ -d "$MODELS_DIR" ]] \
-  || die "Models directory not found at $MODELS_DIR. Set MODELS_DIR in this script."
+  || die "Models directory not found at $MODELS_DIR. Set the MODELS_DIR environment variable (or edit this script) to your models directory."
 
 [[ -f "$LLAMA_CPP_DEFAULTS" ]] \
   || die "Defaults file not found at $LLAMA_CPP_DEFAULTS. Create it or adjust LLAMA_CPP_DEFAULTS."
@@ -98,6 +98,7 @@ log "Loaded ${#DEFAULT_LINES[@]} default parameter lines from template."
 created=0
 skipped=0
 ignored=0
+collisions=0
 
 # Derive a kebab-case alias from a GGUF filename (strips .gguf extension).
 _to_kebab() {
@@ -106,6 +107,8 @@ _to_kebab() {
     | tr '[:upper:]' '[:lower:]' \
     | sed -e 's/[^a-z0-9]/-/g' -e 's/-\+/-/g' -e 's/^-//;s/-$//'
 }
+
+declare -A ALIAS_SEEN=()
 
 log "Generating ${#GGUF_FILES[@]} GGUF file param file(s):"
 for gguf_path in "${GGUF_FILES[@]}"; do
@@ -123,6 +126,16 @@ for gguf_path in "${GGUF_FILES[@]}"; do
     continue
   fi
 
+  model_name="$(_to_kebab "$(basename "$gguf_path")")"
+
+  # Aliases derive from the filename only — flag collisions early.
+  if [[ -n "${ALIAS_SEEN[$model_name]:-}" ]]; then
+    warn "Alias collision: '$model_name' is used by both ${ALIAS_SEEN[$model_name]} and $gguf_path (rename one of the GGUFs)."
+    collisions=$((collisions + 1))
+  else
+    ALIAS_SEEN[$model_name]="$gguf_path"
+  fi
+
   gguf_dir="$(dirname "$gguf_path")"
   params_file="$gguf_dir/$(basename "$gguf_path").llama.cpp.params"
 
@@ -131,8 +144,6 @@ for gguf_path in "${GGUF_FILES[@]}"; do
     skipped=$((skipped + 1))
     continue
   fi
-
-  model_name="$(_to_kebab "$(basename "$gguf_path")")"
 
   log "Creating: $params_file (alias=$model_name, port=$LLAMA_SERVER_PORT)..."
 
@@ -156,10 +167,11 @@ cat <<SUMMARY
   Model discovery complete
 =============================================================================
 
-  GGUF files found : ${#GGUF_FILES[@]}
-  Params created   : $created
-  Params existing  : $skipped
-  Params ignored   : $ignored
+   GGUF files found : ${#GGUF_FILES[@]}
+   Params created   : $created
+   Params existing  : $skipped
+   Params ignored   : $ignored
+   Alias collisions : $collisions
 
   Shared server port: $LLAMA_SERVER_PORT
   Models directory  : $MODELS_DIR

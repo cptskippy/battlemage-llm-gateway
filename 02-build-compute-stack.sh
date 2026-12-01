@@ -526,13 +526,13 @@ cat <<SUMMARY
 Next steps:
   1. Reload your shell:   source ~/.bashrc
   2. Verify GPU:          sycl-ls
-  3. Download GGUF models to ~/.lmstudio/models/
+   3. Download GGUF models to ~/models/
   4. Run scripts 03 and 04 to register models and start the service
 
 Quick server test (replace with your actual GGUF path):
   source /opt/intel/oneapi/setvars.sh
   $LLAMA_DIR/build/bin/llama-server \\
-    --model ~/.lmstudio/models/your-model.gguf \\
+     --model ~/models/your-model.gguf \\
     --n-gpu-layers 999 --host 127.0.0.1 --port 9000
 =============================================================================
 SUMMARY
