@@ -50,7 +50,7 @@
 #       (e.g. ~/llama.cpp/build/bin/llama-server)
 #
 # MODEL DISCOVERY
-#   [ ] GGUFs placed under ~/.lmstudio/models/<owner>/<repo>/
+#   [ ] GGUFs placed under $MODELS_DIR/<owner>/<repo>/ (default: ~/models)
 #   [ ] Run 03-discover-models.sh first to generate .params files
 #
 # =============================================================================
@@ -69,8 +69,9 @@ LLAMA_SWAP_CONFIG="$HOME/.config/llama-swap/llama-swap.yaml"
 # llama.cpp binary path (adjust to where you built it)
 LLAMA_SERVER_BIN="$HOME/llama.cpp/build/bin/llama-server"
 
-# Models directory (must match MODELS_DIR in 03-discover-models.sh)
-MODELS_DIR="$HOME/.lmstudio/models"
+# Models directory (must match MODELS_DIR in 03-discover-models.sh;
+# override with the MODELS_DIR environment variable)
+MODELS_DIR="${MODELS_DIR:-$HOME/models}"
 
 # llama-swap YAML defaults (applied to every generated model/group entry)
 LLAMA_HEALTH_CHECK_TIMEOUT=180
@@ -232,6 +233,7 @@ declare -a DIS_ALIAS=()
 declare -a DIS_PORT=()
 declare -a DIS_EXTRA=()
 declare -a DIS_VERBOSE=()
+declare -A ALIAS_SEEN=()
 
 ignore_file=0
 params_found=0
@@ -311,6 +313,12 @@ while IFS= read -r -d '' gguf; do
     warn "Params file $params_file has no --port — skipping."
     continue
   fi
+
+  # Aliases must be unique — llama-swap keys models by alias.
+  if [[ -n "${ALIAS_SEEN[$alias_val]:-}" ]]; then
+    die "Duplicate alias '$alias_val': both ${ALIAS_SEEN[$alias_val]} and $gguf map to it (aliases derive from the GGUF filename — rename one)."
+  fi
+  ALIAS_SEEN[$alias_val]="$gguf"
 
   DIS_GGUF+=("$gguf")
   DIS_ALIAS+=("$alias_val")
@@ -560,7 +568,8 @@ fi
 # ── 8. Start the service ─────────────────────────────────────────────────────
 
 log "Starting llama-swap service..."
-systemctl --user start llama-swap.service
+# restart (not start) so re-runs reload a regenerated llama-swap.yaml
+systemctl --user restart llama-swap.service
 sleep 3
 
 if systemctl --user is-active --quiet llama-swap.service; then
